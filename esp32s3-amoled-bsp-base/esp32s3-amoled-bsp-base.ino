@@ -101,7 +101,11 @@ static void factoryButtonStep() {
     case 0: if (now > 15000) { state = 9; break; } if (down) { state = 1; t = now; } break;
     case 1: if (!down) { state = 0; break; }
             if (now - t >= 5000) { state = 2; gauge_app_popup_ms("Factory reset? Let go, then press BOOT again", 10000); } break;
-    case 2: if (!down) { state = 3; t = now; } break;
+    case 2: if (!down) { state = 3; t = now; }   // t: when BOOT went down, so state 2 started at t + 5 s
+            // still held 10 s after the question: a stuck or wedged button, not a person. Cancel for good, or freeing
+            // it later (while driving) and one page press would wipe the screen.
+            else if (now - t > 15000) { gauge_app_popup("Factory reset cancelled"); state = 9; }
+            break;
     case 3: {
       int left = 10 - (int)((now - t) / 1000);
       if (left != shown) { shown = left; char m[48]; snprintf(m, sizeof m, "Factory reset? Press BOOT (%d s)", left); gauge_app_popup_ms(m, 1500); }

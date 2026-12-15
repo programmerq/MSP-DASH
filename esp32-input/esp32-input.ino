@@ -2283,7 +2283,10 @@ static void hubFactoryButton() {
     case 0: if (down) { state = 1; t = now; } break;
     case 1: if (!down) { state = 0; break; }
             if (now - t >= 5000) { state = 2; Serial.println("Factory reset? Let go of BOOT, then press it again within 10 s"); sendCmd(LINK_CMD_POPUP, 0, "Hub reset? Press BOOT"); } break;
-    case 2: if (!down) { state = 3; t = now; } break;
+    case 2: if (!down) { state = 3; t = now; }   // t: when BOOT went down, so state 2 started at t + 5 s
+            // still held 10 s after the question: stuck or wedged, not a person. Cancel for good (see the screens).
+            else if (now - t > 15000) { Serial.println("Factory reset cancelled (BOOT held too long)"); sendCmd(LINK_CMD_POPUP, 0, "Hub reset cancelled"); state = 9; }
+            break;
     case 3: if (now - t > 10000) { Serial.println("Factory reset cancelled"); sendCmd(LINK_CMD_POPUP, 0, "Hub reset cancelled"); state = 9; }
             else if (down && now - t > 300) { sendCmd(LINK_CMD_POPUP, 0, "Hub factory reset"); hubFactoryReset(); }
             break;
