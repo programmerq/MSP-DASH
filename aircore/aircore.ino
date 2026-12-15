@@ -68,6 +68,7 @@ typedef struct {
   uint8_t mode;               // AC_MODE_LIVE / SWEEP / TARGET / ANGLE (not saved: every start is live)
   float target, sweepS, shown;   // TARGET: the value; SWEEP: seconds end to end and back; what it shows now
   uint32_t sweepT0;
+  bool fromHub;                // the mode was set from the hub's Stock gauges page (not the serial port)
 } Gauge;
 #if defined(ESP8266)
 // D1 = GPIO 5, D2 = GPIO 4, D5 = GPIO 14, D6 = GPIO 12 (none of them a boot pin). Its role picks tach or speedo.
@@ -345,7 +346,7 @@ static void sendStatus(int g) {
   for (int i = 0; i < G[g].pts.n && i < AC_POINTS; i++) { st.pv[i] = G[g].pts.v[i]; st.pa[i] = G[g].pts.a[i]; }
   sendRaw((const uint8_t *)&st, sizeof st);
 }
-static void setMode(int g, uint8_t m) { G[g].mode = m; G[g].holdUntil = 0; G[g].sweepT0 = millis(); }
+static void setMode(int g, uint8_t m) { G[g].mode = m; G[g].holdUntil = 0; G[g].sweepT0 = millis(); G[g].fromHub = false; }
 static const char *const AC_OP_NAMES[] = { "?", "live", "sweep", "target", "angle", "pwm", "decay", "strength", "slew",
   "range", "mark", "mark here", "remove mark", "clear marks", "factory settings", "zero", "span", "smooth" };
 static void applyCmd(const AcCmd &c) {
@@ -360,9 +361,9 @@ static void applyCmd(const AcCmd &c) {
   AirCoreCfg cfg = G[g].cfg;
   switch (c.op) {
     case AC_OP_LIVE: setMode(g, AC_MODE_LIVE); return;
-    case AC_OP_SWEEP: setMode(g, AC_MODE_SWEEP); if (c.a >= 1 && c.a <= 60) G[g].sweepS = c.a; return;
-    case AC_OP_TARGET: setMode(g, AC_MODE_TARGET); G[g].target = c.a; return;
-    case AC_OP_ANGLE: setMode(g, AC_MODE_ANGLE); G[g].holdDeg = c.a; return;
+    case AC_OP_SWEEP: setMode(g, AC_MODE_SWEEP); G[g].fromHub = true; if (c.a >= 1 && c.a <= 60) G[g].sweepS = c.a; return;
+    case AC_OP_TARGET: setMode(g, AC_MODE_TARGET); G[g].fromHub = true; G[g].target = c.a; return;
+    case AC_OP_ANGLE: setMode(g, AC_MODE_ANGLE); G[g].fromHub = true; G[g].holdDeg = c.a; return;
     case AC_OP_PWM: if (c.a >= 100 && c.a <= 40000) { s_pwmHz = (uint32_t)c.a; pwmApply(); for (int k = 0; k < GAUGES; k++) cfgSave(k); } return;
     case AC_OP_DECAY: s_slow = c.a != 0; for (int k = 0; k < GAUGES; k++) cfgSave(k); return;
     case AC_OP_STRENGTH: cfg.strength = c.a; break;
@@ -385,6 +386,13 @@ static float wantedAngle(int g, uint32_t now, bool heard, float dt) {
   Gauge &G1 = G[g];
   float lo = G1.pts.n >= 2 ? G1.pts.v[0] : G1.cfg.minVal, hi = G1.pts.n >= 2 ? G1.pts.v[G1.pts.n - 1] : G1.cfg.maxVal;
   if (G1.mode == AC_MODE_ANGLE && G1.holdUntil && (int32_t)(now - G1.holdUntil) >= 0) setMode(g, AC_MODE_LIVE);   // a serial hold ran out
+  // A test mode from the hub's page (sweep, target, angle) ends when the hub is gone (crashed, restarted, unplugged,
+  // out of range) for HUNT_MS: otherwise the stock speedo / tach would keep showing a made-up value while the car is
+  // driven. A short gap does not end it (a calibration in progress survives a few missed packets). Signed: the radio
+  // callback can set s_lastRx a moment after 'now' was read, and an unsigned difference would wrap to 'gone'.
+  if (G1.fromHub && G1.mode != AC_MODE_LIVE && (!s_lastRx || (int32_t)(now - s_lastRx) >= (int32_t)HUNT_MS)) {
+    setMode(g, AC_MODE_LIVE); Serial.printf("%s: hub gone, back to live\n", G1.name);
+  }
   switch (G1.mode) {
     case AC_MODE_ANGLE: return G1.holdDeg;
     case AC_MODE_SWEEP: {
