@@ -13,13 +13,20 @@ spec CmdExactlyOnce observes eScreenRx {
   }
 }
 
-// The stock gauges must not show a made-up value for long once the hub is gone: no data = needle at rest
-// (aircore README: "no data for this long: needles go to the start of the scale"). Allowed slack: a hub-set test mode
-// may outlive the hub by HUNT_MS (10 steps), so a calibration survives a few missed packets.
-spec GaugeHonestWhenLost observes eNeedle {
+// The stock gauges never show a made-up value while fresh data says the car is in use (engine running / moving).
+spec GaugeHonestWhenDriving observes eNeedle {
   start state Watch {
-    on eNeedle do (n: (heard: bool, fromLiveData: bool, atRest: bool, sinceRx: int)) {
-      assert n.heard || n.atRest || n.sinceRx <= 10, format("hub gone {0} steps but the stock gauge still shows a target/sweep value", n.sinceRx);
+    on eNeedle do (n: (inUse: bool, fromLiveData: bool, atRest: bool)) {
+      assert !n.inUse || n.fromLiveData, "car in use but the stock gauge shows a target/sweep value";
+    }
+  }
+}
+
+// A calibration is not cut short by fiddling: a test mode is only ended automatically when the car is in use.
+spec TestModeNotInterrupted observes eTestModeEnded {
+  start state Watch {
+    on eTestModeEnded do (inUse: bool) {
+      assert inUse, "test mode ended while the car was not in use (a hub dropout interrupted a calibration)";
     }
   }
 }

@@ -18,7 +18,7 @@ Needs .NET 8 and the P tool (`dotnet tool install --global P`).
 | File | Firmware | Spec |
 |---|---|---|
 | `PSrc/CmdLink.p` | hub `sendCmd()`/`sendShift()`, screen `handleCmd()` (same scheme: hub `/aircore/cmd` -> `aircore.ino applyCmd`) | `CmdExactlyOnce`: a screen that hears any copy of a command acts on it exactly once |
-| `PSrc/Aircore.p` | `aircore.ino` `loop()` / `wantedAngle()` modes | `GaugeHonestWhenLost`: no hub = needle at rest, never a made-up value |
+| `PSrc/Aircore.p` | `aircore.ino` `loop()` / `wantedAngle()` test modes | `GaugeHonestWhenDriving`: no made-up needle value while fresh data says the engine runs or the car moves; `TestModeNotInterrupted`: a test mode is only ended automatically when the car is in use |
 | `PSrc/Outputs.p` | hub `outputsStep()`, `output_want()`, `outputPinSetup()` | `RelayDropsWhenDataStops`: a signal-driven relay drops out within a bounded time after its data stops |
 | `PSrc/AircoreMailbox.p` | `aircore.ino` `handlePacket()` single slot `s_cmdRx`/`s_cmdNew`, `loop()`, `applyCmd()` seq check | `AircoreCmdNotLost`: every command the board heard is applied exactly once |
 | `PSrc/FactorySetup.p` | screens `autoRoleStep()` / `espnow_link_become_main()`; screens `factoryButtonStep()` and hub `hubFactoryButton()` | `SingleDataSource` (liveness): one data source settles (the hub, else one main); `NoResetWhileDriving`: no factory reset after 60 s |
@@ -32,11 +32,15 @@ Needs .NET 8 and the P tool (`dotnet tool install --global P`).
    dropped as a "repeat". Same for the aircore Stock-gauges command seq. Counterexample: cmd 1 (seq 1) heard,
    hub reboots, cmd 2 (seq 1) dropped. *Fix (`tcPassCmdHubRebootBootId`):* add a random per-boot id
    (`esp_random()`) to the packet and de-duplicate on (boot id, seq); or start `s_seq` at `esp_random()`.
-2. **`tcFailAircoreHubLost` — the stock speedo/tach can show a fake value with no hub.** TARGET and SWEEP modes
-   (set from the hub's Stock gauges page) are not tied to `heard`. If the hub crashes, reboots, is unplugged, or the
-   page is just closed, the needle keeps showing the target / sweeping forever while the car is driven.
-   *Fix (`tcPassAircoreRevertWhenLost`):* drop back to LIVE when the hub is not heard (or give TARGET/SWEEP the
-   same hold timer ANGLE has).
+2. **`tcFailAircoreTestModeWhileDriving` — the stock speedo/tach can show a fake value while driving.** TARGET,
+   SWEEP and ANGLE are not tied to the car's state. Set one with the key on, close the page, start the engine without
+   the gauge board losing power, and the needle keeps showing the target or sweeping on the road.
+   *Fix (`tcPassAircoreEndsWhenDriving`, branch `fix/aircore-live-when-driving`):* a test mode ends as soon as fresh,
+   non-simulated data shows the engine running or the car moving (`carInUse()`, the rule the board already used to
+   refuse firmware updates). A hub dropout does not end it, so calibration survives fiddling.
+   *Withdrawn first fix (`tcFailAircoreHubLostInterrupts`):* ending test mode after 5 s without the hub kicked you out
+   of a calibration on every dropout and never re-entered. Remaining gap: a test mode started with the engine off,
+   then the hub dies, then the car is driven with no hub at all; the board has no data to see that (two failures).
 3. **`tcFailOutputsHangNoWatchdog` — a hung hub holds relays on.** `output_want()` correctly turns a signal output
    off when data stops, but only if `loop()` runs. No task watchdog is configured in any of the firmwares, so a
    stuck I2C/SPI read or deadlock freezes the GPIO (a fan/pump relay stays energised, or stays off).
@@ -96,7 +100,7 @@ Rebased onto upstream (programmerq/MSP-DASH is a fork of AlejoMSP/MSP-DASH; 95 c
 | Finding | Status upstream |
 |---|---|
 | 1 command seq restarts at 0 | open (fix proposed: branch `fix/cmd-seq-per-boot`) |
-| 2 gauge test mode outlives the hub | open (fix proposed: `fix/aircore-live-when-hub-lost`; the model's fix is now that exact change, 5 s grace) |
+| 2 gauge test mode while driving | open (fix proposed: `fix/aircore-live-when-driving`; the model's fix is that exact rule) |
 | 3 no watchdog | open |
 | 4/5 CAN bus-off | open (fix proposed: `fix/can-busoff-recovery`) |
 | 6 seq wrap | theoretical, unchanged |

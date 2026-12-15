@@ -9,7 +9,7 @@ module FbM = { FactoryButton, FbDriver };
 // Expected PASS
 test tcPassCmdNoReboot [main = TestCmdNoReboot]: assert CmdExactlyOnce in (union CmdLink, { TestCmdNoReboot });
 test tcPassCmdHubRebootBootId [main = TestCmdHubRebootFixed]: assert CmdExactlyOnce in (union CmdLink, { TestCmdHubRebootFixed });
-test tcPassAircoreRevertWhenLost [main = TestAircoreFixed]: assert GaugeHonestWhenLost in (union AircoreM, { TestAircoreFixed });
+test tcPassAircoreEndsWhenDriving [main = TestAircoreInUse]: assert GaugeHonestWhenDriving, TestModeNotInterrupted in (union AircoreM, { TestAircoreInUse });
 test tcPassOutputsNoHang [main = TestOutputs]: assert RelayDropsWhenDataStops in (union OutputsM, { TestOutputs });
 test tcPassOutputsHangWatchdog [main = TestOutputsHangWdt]: assert RelayDropsWhenDataStops in (union OutputsM, { TestOutputsHangWdt });
 test tcPassCanRecoverAndStart [main = TestCanRecoverStart]: assert EcuDataReturns in (union CanM, { TestCanRecoverStart });
@@ -23,7 +23,7 @@ test tcPassRolesPairingRepair [main = TestRolesPairingFixed]: assert RemotesPair
 
 // Expected FAIL against the current firmware (each is a finding)
 test tcFailCmdHubReboot [main = TestCmdHubReboot]: assert CmdExactlyOnce in (union CmdLink, { TestCmdHubReboot });
-test tcFailAircoreHubLost [main = TestAircore]: assert GaugeHonestWhenLost in (union AircoreM, { TestAircore });
+test tcFailAircoreTestModeWhileDriving [main = TestAircore]: assert GaugeHonestWhenDriving in (union AircoreM, { TestAircore });
 test tcFailOutputsHangNoWatchdog [main = TestOutputsHangNoWdt]: assert RelayDropsWhenDataStops in (union OutputsM, { TestOutputsHangNoWdt });
 test tcFailCanNoRecovery [main = TestCanNoRecovery]: assert EcuDataReturns in (union CanM, { TestCanNoRecovery });
 test tcFailCanRecoverWithoutStart [main = TestCanRecoverOnly]: assert EcuDataReturns in (union CanM, { TestCanRecoverOnly });
@@ -35,3 +35,5 @@ test tcFailRolesTwoCanScreens [main = TestRolesTwoCanScreens]: assert SingleData
 test tcFailFactoryButtonStuck [main = TestFactoryButton]: assert NoResetWhileDriving in (union FbM, { TestFactoryButton });
 test tcFailPageMissesLostCmd [main = TestAcMailboxSlot]: assert PageFlagsLostCmd in (union AcMailboxM, { TestAcMailboxSlot });
 test tcFailRolesPairingStuck [main = TestRolesPairing]: assert RemotesPairWithHub in (union RolesM, { TestRolesPairing });
+// the withdrawn first fix: ending test mode on a hub dropout interrupts a calibration
+test tcFailAircoreHubLostInterrupts [main = TestAircoreHubLost]: assert TestModeNotInterrupted in (union AircoreM, { TestAircoreHubLost });

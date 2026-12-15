@@ -14,23 +14,26 @@ machine TestCmdHubReboot       { start state I { entry { new CmdDriver((sqMod = 
 machine TestCmdHubRebootFixed  { start state I { entry { new CmdDriver((sqMod = 65536, bootId = true, cmds = 3, reboots = 2)); } } }
 
 // ---- stock gauges ----
+// Key on, a test mode set from the page; then the hub may drop out (fiddling, restart), and the engine may start.
 machine AircoreDriver {
   start state Init {
-    entry (fix: bool) {
-      var a: machine; var i: int;
-      a = new Aircore(fix);
-      send a, eAcData; send a, eAcStep;
-      if ($) { send a, eAcModeCmd, TARGET; } else { if ($) { send a, eAcModeCmd, SWEEP; } }
+    entry (p: AcPolicy) {
+      var a: machine; var i: int; var running: bool;
+      a = new Aircore(p);
+      send a, eAcData, false; send a, eAcStep;
+      if ($) { send a, eAcModeCmd, TARGET; } else { send a, eAcModeCmd, SWEEP; }
       i = 0;
-      while (i < 16) {                      // the hub may keep sending, or crash / be unplugged / reboot
-        if ($) { send a, eAcData; }
+      while (i < 16) {
+        if (!running && $) { running = true; }        // engine started
+        if ($) { send a, eAcData, running; }           // else: the hub is unplugged / restarting / out of range
         send a, eAcStep; i = i + 1;
       }
     }
   }
 }
-machine TestAircore      { start state I { entry { new AircoreDriver(false); } } }
-machine TestAircoreFixed { start state I { entry { new AircoreDriver(true); } } }
+machine TestAircore        { start state I { entry { new AircoreDriver(AC_NONE); } } }
+machine TestAircoreHubLost { start state I { entry { new AircoreDriver(HUB_LOST); } } }
+machine TestAircoreInUse   { start state I { entry { new AircoreDriver(IN_USE); } } }
 
 // ---- relay outputs ----
 machine OutputDriver {
