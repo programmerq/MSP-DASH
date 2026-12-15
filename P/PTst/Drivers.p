@@ -104,11 +104,11 @@ machine TestAcMailboxQueue { start state I { entry { new AcMailboxDriver(16); } 
 // ---- automatic roles ----
 machine RolesDriver {
   start state Init {
-    entry (c: (hub: bool, screens: int, canOn: int, fix: bool)) {
+    entry (c: (hub: bool, screens: int, canOn: int, fix: bool, pairing: bool, pairFix: bool)) {
       var s: seq[machine]; var i: int; var j: int; var r: int; var hubAt: int; var ecuAt: int; var others: seq[machine];
       i = 0;
       while (i < c.screens) {
-        s += (i, new RoleScreen((id = i + 1, hasCan = i < c.canOn, fix = c.fix)));
+        s += (i, new RoleScreen((id = i + 1, hasCan = i < c.canOn, fix = c.fix, pairing = c.pairing, pairFix = c.pairFix)));
         i = i + 1;
       }
       i = 0;
@@ -117,6 +117,7 @@ machine RolesDriver {
         while (j < c.screens) { if (j != i) { others += (sizeof(others), s[j]); } j = j + 1; }
         send s[i], eSetPeers, others; i = i + 1;
       }
+      if (c.hub) { announce eHubPresent; }
       hubAt = choose(3); ecuAt = choose(3);       // who powers up first: hub, ECU, screens
       if (c.hub && hubAt == 0) { announce eSourceOn, 0; }
       r = 0;
@@ -134,11 +135,11 @@ machine RolesDriver {
     }
   }
 }
-machine TestRolesOneScreen        { start state I { entry { new RolesDriver((hub = false, screens = 3, canOn = 1, fix = false)); } } }
-machine TestRolesHubAndCanScreen  { start state I { entry { new RolesDriver((hub = true,  screens = 2, canOn = 1, fix = false)); } } }
-machine TestRolesTwoCanScreens    { start state I { entry { new RolesDriver((hub = false, screens = 2, canOn = 2, fix = false)); } } }
-machine TestRolesHubFixed         { start state I { entry { new RolesDriver((hub = true,  screens = 2, canOn = 2, fix = true)); } } }
-machine TestRolesTwoCanFixed      { start state I { entry { new RolesDriver((hub = false, screens = 3, canOn = 3, fix = true)); } } }
+machine TestRolesOneScreen        { start state I { entry { new RolesDriver((hub = false, screens = 3, canOn = 1, fix = false, pairing = false, pairFix = false)); } } }
+machine TestRolesHubAndCanScreen  { start state I { entry { new RolesDriver((hub = true,  screens = 2, canOn = 1, fix = false, pairing = false, pairFix = false)); } } }
+machine TestRolesTwoCanScreens    { start state I { entry { new RolesDriver((hub = false, screens = 2, canOn = 2, fix = false, pairing = false, pairFix = false)); } } }
+machine TestRolesHubFixed         { start state I { entry { new RolesDriver((hub = true,  screens = 2, canOn = 2, fix = true, pairing = false, pairFix = false)); } } }
+machine TestRolesTwoCanFixed      { start state I { entry { new RolesDriver((hub = false, screens = 3, canOn = 3, fix = true, pairing = false, pairFix = false)); } } }
 
 // ---- factory reset button ----
 // The button is held from second 'pressAt' for 'holdS' seconds, released, then pressed again 'gapS' later.
@@ -162,3 +163,5 @@ machine FbDriver {
 }
 machine TestFactoryButton      { start state I { entry { new FbDriver(0); } } }
 machine TestFactoryButtonFixed { start state I { entry { new FbDriver(10); } } }
+machine TestRolesPairing      { start state I { entry { new RolesDriver((hub = true, screens = 3, canOn = 1, fix = false, pairing = true, pairFix = false)); } } }
+machine TestRolesPairingFixed { start state I { entry { new RolesDriver((hub = true, screens = 3, canOn = 1, fix = true, pairing = true, pairFix = true)); } } }

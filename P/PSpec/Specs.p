@@ -102,3 +102,19 @@ spec PageFlagsLostCmd observes eAcHeard, eAcApplied, eAcFinished {
     }
   }
 }
+
+// Liveness: in a system with a hub, every remote screen ends up paired to the hub (screens 247+ pairing).
+spec RemotesPairWithHub observes eHubPresent, ePaired {
+  var hub: bool; var wrong: set[int];
+  start state Ok {
+    on eHubPresent do { hub = true; }
+    on ePaired do (p: (screen: int, peer: int)) { if (hub && p.peer != 0) { wrong += (p.screen); goto Mispaired; } }
+  }
+  hot state Mispaired {
+    on eHubPresent do { hub = true; }
+    on ePaired do (p: (screen: int, peer: int)) {
+      if (p.peer != 0) { wrong += (p.screen); } else { wrong -= (p.screen); }
+      if (sizeof(wrong) == 0) { goto Ok; }
+    }
+  }
+}

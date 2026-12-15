@@ -19,6 +19,7 @@ test tcPassRolesHubYield [main = TestRolesHubFixed]: assert SingleDataSource in 
 test tcPassRolesTwoCanYield [main = TestRolesTwoCanFixed]: assert SingleDataSource in (union RolesM, { TestRolesTwoCanFixed });
 test tcPassFactoryButtonTimeout [main = TestFactoryButtonFixed]: assert NoResetWhileDriving in (union FbM, { TestFactoryButtonFixed });
 test tcPassPageFlagsWithQueue [main = TestAcMailboxQueue]: assert PageFlagsLostCmd in (union AcMailboxM, { TestAcMailboxQueue });
+test tcPassRolesPairingRepair [main = TestRolesPairingFixed]: assert RemotesPairWithHub, SingleDataSource in (union RolesM, { TestRolesPairingFixed });
 
 // Expected FAIL against the current firmware (each is a finding)
 test tcFailCmdHubReboot [main = TestCmdHubReboot]: assert CmdExactlyOnce in (union CmdLink, { TestCmdHubReboot });
@@ -33,3 +34,4 @@ test tcFailRolesHubAndCanScreen [main = TestRolesHubAndCanScreen]: assert Single
 test tcFailRolesTwoCanScreens [main = TestRolesTwoCanScreens]: assert SingleDataSource in (union RolesM, { TestRolesTwoCanScreens });
 test tcFailFactoryButtonStuck [main = TestFactoryButton]: assert NoResetWhileDriving in (union FbM, { TestFactoryButton });
 test tcFailPageMissesLostCmd [main = TestAcMailboxSlot]: assert PageFlagsLostCmd in (union AcMailboxM, { TestAcMailboxSlot });
+test tcFailRolesPairingStuck [main = TestRolesPairing]: assert RemotesPairWithHub in (union RolesM, { TestRolesPairing });

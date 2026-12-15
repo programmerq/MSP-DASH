@@ -12,15 +12,26 @@ event eRoleStep;              // one pass of the screen's loop()
 event eSetPeers : seq[machine];
 event eSourceOn : int;        // announced: board 'id' sends gauge data
 event eSourceOff : int;
+// Screens 247+ (link_pair.h): a remote pairs with the FIRST board whose data packet it hears, saves that MAC in NVS,
+// and from then on ignores every other sender. Proposed fix modelled: a screen paired to a board that is not a hub
+// re-pairs when it hears a packet with the hub flag (LINK_COUNT_FROM_HUB).
+event ePaired : (screen: int, peer: int);
+event eHubPresent;
 
 machine RoleScreen {
-  var myId: int; var hasCan: bool; var yieldFix: bool; var peers: seq[machine];
+  var myId: int; var hasCan: bool; var yieldFix: bool; var peers: seq[machine]; var pairing: bool; var pairFix: bool; var pairedTo: int;
   var autoDone: bool; var isMain: bool; var everRx: bool; var canSeen: bool;
   start state Run {
-    entry (c: (id: int, hasCan: bool, fix: bool)) { myId = c.id; hasCan = c.hasCan; yieldFix = c.fix; }
+    entry (c: (id: int, hasCan: bool, fix: bool, pairing: bool, pairFix: bool)) { myId = c.id; hasCan = c.hasCan; yieldFix = c.fix; pairing = c.pairing; pairFix = c.pairFix; pairedTo = -1; }
     on eSetPeers do (p: seq[machine]) { peers = p; }
     on eLinkData do (from: int) {
-      if (!isMain) { everRx = true; return; }                       // remote: onRecv takes it
+      if (!isMain) {                                                 // remote: onRecv takes it
+        if (pairing) {
+          if (pairedTo == -1 || (pairFix && from == 0 && pairedTo != 0)) { pairedTo = from; announce ePaired, (screen = myId, peer = from); }
+          else if (pairedTo != from) { return; }                     // link_pair_accept(): not our hub, ignored
+        }
+        everRx = true; return;
+      }
       if (yieldFix && (from == 0 || from < myId)) {                  // fix: step aside
         isMain = false; everRx = true; announce eSourceOff, myId;
       }                                                              // current: onHello ignores data packets
