@@ -268,14 +268,9 @@ static void sendRaw(const uint8_t *d, int len) {
 #endif
   if (r == 0) s_stSent++; else s_stFail++;
 }
-static uint16_t s_lastSeq = 0;   // the last command applied (so the hub page can tell it arrived)
-#if AC_HAS_OTA
-static void otaAck(uint8_t op, bool ok, const char *msg) {
-  AcOtaAck a; memset(&a, 0, sizeof a); a.magic = AC_OTA_ACK_MAGIC; a.op = op; a.ok = ok; a.next = s_otaNext;
-  strncpy(a.msg, msg ? msg : "", sizeof a.msg - 1);
-  sendRaw((const uint8_t *)&a, sizeof a);
-}
-static const char *otaRefusal() {   // same rule as the hub and the screens: not with the engine running or the car moving
+// The engine is running or the car is moving, from the hub's data (NULL: neither, or the data is the hub's
+// simulator). Firmware updates are refused then, and test modes end (wantedAngle). Same rule as the hub and screens.
+static const char *carInUse() {
   bool sim; float rpm = 0, vss = 0; bool hasR = false, hasV = false;
   LOCK(); sim = s_sim;
   for (int g = 0; g < GAUGES; g++) {
@@ -288,6 +283,14 @@ static const char *otaRefusal() {   // same rule as the hub and the screens: not
   if (hasV && vss > 3) return "car moving";
   return NULL;
 }
+static uint16_t s_lastSeq = 0;   // the last command applied (so the hub page can tell it arrived)
+#if AC_HAS_OTA
+static void otaAck(uint8_t op, bool ok, const char *msg) {
+  AcOtaAck a; memset(&a, 0, sizeof a); a.magic = AC_OTA_ACK_MAGIC; a.op = op; a.ok = ok; a.next = s_otaNext;
+  strncpy(a.msg, msg ? msg : "", sizeof a.msg - 1);
+  sendRaw((const uint8_t *)&a, sizeof a);
+}
+static const char *otaRefusal() { return carInUse(); }   // same rule as the hub and the screens
 static void otaService() {
   uint32_t now = millis();
   if (s_otaOn && now - s_otaLastMs > 15000) { Update.abort(); s_otaOn = false; Serial.println("Update: nothing from the hub for 15 s, stopped (old firmware kept)"); }
@@ -385,6 +388,14 @@ static float wantedAngle(int g, uint32_t now, bool heard, float dt) {
   Gauge &G1 = G[g];
   float lo = G1.pts.n >= 2 ? G1.pts.v[0] : G1.cfg.minVal, hi = G1.pts.n >= 2 ? G1.pts.v[G1.pts.n - 1] : G1.cfg.maxVal;
   if (G1.mode == AC_MODE_ANGLE && G1.holdUntil && (int32_t)(now - G1.holdUntil) >= 0) setMode(g, AC_MODE_LIVE);   // a serial hold ran out
+  // A test mode (sweep, target, angle) ends as soon as fresh, real data shows the engine running or the car moving,
+  // so the stock speedo / tach never shows a made-up value on the road (e.g. set on the hub's page with the key on,
+  // page closed, engine started without the gauge board losing power). The hub dropping out does NOT end it, so a
+  // calibration survives unplugging things; a new test mode with the engine running ends at once.
+  if (G1.mode != AC_MODE_LIVE && heard) {
+    const char *why = carInUse();
+    if (why) { setMode(g, AC_MODE_LIVE); Serial.printf("%s: %s, back to live\n", G1.name, why); }
+  }
   switch (G1.mode) {
     case AC_MODE_ANGLE: return G1.holdDeg;
     case AC_MODE_SWEEP: {
