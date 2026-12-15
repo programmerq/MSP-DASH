@@ -22,7 +22,7 @@ machine AircoreDriver {
       send a, eAcData; send a, eAcStep;
       if ($) { send a, eAcModeCmd, TARGET; } else { if ($) { send a, eAcModeCmd, SWEEP; } }
       i = 0;
-      while (i < 6) {                       // the hub may keep sending, or crash / be unplugged / reboot
+      while (i < 16) {                      // the hub may keep sending, or crash / be unplugged / reboot
         if ($) { send a, eAcData; }
         send a, eAcStep; i = i + 1;
       }

@@ -13,12 +13,13 @@ spec CmdExactlyOnce observes eScreenRx {
   }
 }
 
-// The stock gauges must never show a made-up value while the hub is not heard: no data = needle at rest
-// (aircore README / LOST_MS comment: "no data for this long: needles go to the start of the scale").
+// The stock gauges must not show a made-up value for long once the hub is gone: no data = needle at rest
+// (aircore README: "no data for this long: needles go to the start of the scale"). Allowed slack: a hub-set test mode
+// may outlive the hub by HUNT_MS (10 steps), so a calibration survives a few missed packets.
 spec GaugeHonestWhenLost observes eNeedle {
   start state Watch {
-    on eNeedle do (n: (heard: bool, fromLiveData: bool, atRest: bool)) {
-      assert n.heard || n.atRest, "hub lost but the stock gauge still shows a target/sweep value";
+    on eNeedle do (n: (heard: bool, fromLiveData: bool, atRest: bool, sinceRx: int)) {
+      assert n.heard || n.atRest || n.sinceRx <= 10, format("hub gone {0} steps but the stock gauge still shows a target/sweep value", n.sinceRx);
     }
   }
 }

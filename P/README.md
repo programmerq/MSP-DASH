@@ -82,19 +82,44 @@ Needs .NET 8 and the P tool (`dotnet tool install --global P`).
     calibration step goes unnoticed. With a queue on the board (`tcPassPageFlagsWithQueue`) nothing is lost; or the
     page can keep every pending seq per board and warn on each one.
 
-## Upstream re-check (main at bf88c62: hub 69, aircore 11, build 245)
+12. **`tcFailRolesPairingStuck` — a remote can pair for good with a CAN-wired screen instead of the hub.**
+    Screens 247+ pair with the first board whose data they hear and save its MAC in NVS. Combined with finding 8,
+    one power-up where a CAN-wired screen wins the race (ECU up before the hub's first packet) leaves every other
+    screen paired to that screen, ignoring the hub on every later drive until someone presses Unpair.
+    *Fix (`tcPassRolesPairingRepair`):* a screen paired to a board that is not a hub re-pairs when it hears a packet
+    with the hub flag (`LINK_COUNT_FROM_HUB`), together with the finding 8/9 yield.
 
-None of findings 1-10 is fixed upstream; the code each one rests on (`sendCmd`/`handleCmd` seq check, aircore
-modes, `outputsStep`, TWAI setup, aircore `s_cmdRx` slot, `autoRoleStep`, `factoryButtonStep`/`hubFactoryButton`)
-is unchanged. Upstream adds:
-- Hub 66-69: status/command confirmation on the Stock gauges page (finding 11 above), short-packet tolerance for
-  older aircore boards (length-checked copy: fine).
-- Aircore 11: a channel scan (13 channels x 300 ms, keep the loudest) that restarts whenever fewer than 8 hub
-  packets/s arrive over 4 s. Not modelled yet. Two things to know: during a scan the board is deaf for ~3.9 s, so
-  the needles drop to rest (`LOST_MS` 1.5 s) and any command sent then is missed; and heavy packet loss on the
-  right channel (interference, a weak link while driving) looks the same as a wrong channel, so a marginal link
-  turns into needles dropping to zero for ~4 s every ~9 s instead of an occasional missed update.
-- Build 245: compile-time `lv_conf.h` checks; hardware/KiCad files. No model impact.
+## Upstream re-check (AlejoMSP/MSP-DASH main at 7b290bb: hub 94, screens 270, aircore 15)
+
+Rebased onto upstream (programmerq/MSP-DASH is a fork of AlejoMSP/MSP-DASH; 95 commits since the last check).
+
+| Finding | Status upstream |
+|---|---|
+| 1 command seq restarts at 0 | open (fix proposed: branch `fix/cmd-seq-per-boot`) |
+| 2 gauge test mode outlives the hub | open (fix proposed: `fix/aircore-live-when-hub-lost`; the model's fix is now that exact change, 5 s grace) |
+| 3 no watchdog | open |
+| 4/5 CAN bus-off | open (fix proposed: `fix/can-busoff-recovery`) |
+| 6 seq wrap | theoretical, unchanged |
+| 7 aircore mailbox | open (unchanged single slot) |
+| 8/9 two data sources | open, and made sticky by pairing (finding 12) |
+| 10 factory reset while driving | open (fix proposed: `fix/factory-reset-timeout`) |
+| 11 page confirmation misses a lost command | open |
+| ESP-NOW spoofing (not modelled) | **partly addressed**: screens 247+ pair with one hub MAC and ignore other senders (trust on first use; a MAC can still be spoofed, and the gauge board has no pairing) |
+| Web/OTA without auth (not modelled) | **partly addressed**: OTA now needs `OTA_PASSWORD` (empty by default = no password) and is refused with the engine running or the car moving; GitHub-release updates check size, sha256 and board name; screens' destructive routes need the `X-MSP` header. The hub's other routes are still open. |
+
+New upstream code checked, not modelled:
+- **Config push to a screen (hub 88 / screens 260):** chunks with a bitmap ack and a CRC32 over the whole blob; the
+  screen stages only the newest chunk (one slot, like finding 7), but the hub resends whatever the ack bitmap says is
+  missing, so a lost chunk delays rather than corrupts. Looks sound.
+- **Gauge board firmware over ESP-NOW (aircore 13+):** only the target MAC is checked, the board broadcasts its MAC
+  in every status packet, and there is no pairing or password on this hop. The "engine running / car moving" refusal
+  is skipped whenever the last data packet had the SIMULATED flag, and the gauge board accepts data packets from any
+  sender, so one spoofed packet disables the interlock. The hub's own interlock is likewise skipped while the hub's
+  simulator runs, and the hub's `/simulator` route has no auth.
+- **Aircore 11 channel scan:** 13 channels x 300 ms, keep the loudest; rescans whenever fewer than 8 hub packets/s
+  arrive over 4 s. During a scan the board is deaf for ~3.9 s (needles drop to rest, commands are missed), and heavy
+  loss on the right channel looks like the wrong channel, so a marginal link while driving can become needles
+  dropping to zero for ~4 s every ~9 s.
 
 ## Not modelled (worth a later pass)
 
