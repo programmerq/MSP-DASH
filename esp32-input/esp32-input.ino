@@ -76,7 +76,7 @@
 
 
 static const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-static uint16_t s_seq = 0;
+static uint16_t s_seq = 0;   // command seq; setup() starts it at a random value (see there)
 static volatile uint32_t s_dataSent = 0;   // data packets sent to the screens
 
 // ---- the hub: CAN values (written by the decoder from can_parsing.h) and the data packet the screens read ----
@@ -1583,7 +1583,8 @@ static void setupWeb() {
     c.gauge = (uint8_t)server.arg("g").toInt(); c.op = (uint8_t)server.arg("op").toInt();
     if (c.op < AC_OP_LIVE || c.op > AC_OP_SMOOTH) { server.send(400, "text/plain", "Unknown command"); return; }
     c.a = server.arg("a").toFloat(); c.b = server.arg("b").toFloat();
-    static uint16_t seq = 0; if (++seq == 0) seq = 1;
+    static uint16_t seq = (uint16_t)esp_random();   // random start: see s_seq in setup()
+    if (++seq == 0) seq = 1;
     c.seq = seq;
     for (int i = 0; i < 3; i++) { esp_now_send(BCAST, (const uint8_t *)&c, sizeof c); if (i < 2) delay(8); }   // broadcast has no delivery check
     server.send(200, "text/plain", String("Sent ") + seq);
@@ -2159,6 +2160,10 @@ static void dataTask(void *) {
 }
 
 void setup() {
+  // Command seqs start at a random value on every boot. The screens and the gauge board drop a command whose seq
+  // equals the last one they acted on (each is sent 3 times); they remember it across a hub restart, so a hub that
+  // always restarted at 0 could have its first command(s) after a restart dropped as repeats.
+  s_seq = (uint16_t)esp_random();
   Serial.begin(115200);
   pinsLoad();   // first: every pin below comes from the map
   s_adcLock = xSemaphoreCreateMutex();   // before any task reads the ADC

@@ -57,6 +57,7 @@ inline bool ledcDetach(uint8_t) { return true; }
 inline bool ledcWrite(uint8_t, uint32_t) { return true; }
 inline uint32_t getCpuFrequencyMhz() { return 240; }
 uint32_t millis(); void delay(uint32_t);
+uint32_t esp_random(void);   // ESP-IDF hardware RNG (esp_random.h, pulled in by Arduino.h on the board)
 static const int HIGH = 1, LOW = 0;
 
 #define INPUT_PULLUP 2
