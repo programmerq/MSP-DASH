@@ -2158,6 +2158,25 @@ static void dataTask(void *) {
   }
 }
 
+// CAN bus-off recovery. Past 255 transmit errors (a loose wire, the ECU off while the hub sends EGT, a short) the TWAI
+// controller goes BUS_OFF and stays there: no ECU data until a power cycle. Twice a second: BUS_OFF -> start the
+// recovery (the controller waits for 128 x 11 recessive bits, ~3 ms on a healthy bus); it then ends STOPPED, so
+// start it again. A bus that is still faulty just goes bus-off again, at most once every 500 ms.
+static bool s_canInstalled = false;
+static uint32_t s_canRecoveries = 0;
+static void canRecoverStep() {
+  static uint32_t last = 0;
+  if (!s_canInstalled || millis() - last < 500) return;
+  last = millis();
+  twai_status_info_t st;
+  if (twai_get_status_info(&st) != ESP_OK) return;
+  if (st.state == TWAI_STATE_BUS_OFF) {
+    if (twai_initiate_recovery() == ESP_OK) { s_canRecoveries++; Serial.printf("CAN bus off: recovering (%lu)\n", (unsigned long)s_canRecoveries); }
+  } else if (st.state == TWAI_STATE_STOPPED) {
+    if (twai_start() == ESP_OK) Serial.println("CAN recovered, running again");
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   pinsLoad();   // first: every pin below comes from the map
@@ -2254,7 +2273,8 @@ void setup() {
   g.rx_queue_len = 64;
   twai_timing_config_t t = TWAI_TIMING_CONFIG_500KBITS();
   twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-  if (twai_driver_install(&g, &t, &f) != ESP_OK || twai_start() != ESP_OK) Serial.println("CAN start FAILED");
+  s_canInstalled = twai_driver_install(&g, &t, &f) == ESP_OK;
+  if (!s_canInstalled || twai_start() != ESP_OK) Serial.println("CAN start FAILED");
   else { can_start_task(); Serial.println("CAN running on GPIO 21 (TX) / 22 (RX)"); }
   xTaskCreatePinnedToCore(egtTask, "egt", 3072, NULL, 2, NULL, 1);
   xTaskCreatePinnedToCore(dhtTask, "dht", 3072, NULL, 2, NULL, 1);
@@ -2322,6 +2342,7 @@ void loop() {
   fw_update_loop(s_wifiUp && WiFi.status() == WL_CONNECTED);   // update check on the home network only
   rateStep();
   canLed();
+  canRecoverStep();
   hubFactoryButton();
   hubSerial();
   { static uint32_t lastBtn = 0; if (millis() - lastBtn >= 10) { lastBtn = millis(); handleButtons(); } }
